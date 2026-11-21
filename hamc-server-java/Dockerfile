@@ -56,8 +56,9 @@ ARG PLAYIT_VERSION=v1.2.0
 ADD "https://github.com/playit-cloud/playit-agent/releases/download/${PLAYIT_VERSION}/playit-linux-${BUILD_ARCH}" "/usr/local/bin/playit"
 RUN chmod 755 /usr/local/bin/playit
 
-# Web UI (ingress panel)
+# Web UI (ingress panel) and the server supervisor (lets the UI start the server again)
 COPY --from=ui-build /hamc-ui /usr/local/bin/hamc-ui
+RUN chmod 755 /usr/local/bin/hamc-supervise
 
 ################
 # 4 Entrypoint #

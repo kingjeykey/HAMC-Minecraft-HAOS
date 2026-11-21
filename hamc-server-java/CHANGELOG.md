@@ -1,5 +1,30 @@
 ## next
 
+## 1.8.1
+
+- Fix: stopping or restarting the add-on in Home Assistant now shuts the Minecraft server down cleanly (world is saved). Before, the stop signal never reached the server and Home Assistant killed it after the grace period. The server is now started in the background so the entrypoint can forward the signal.
+- The time Home Assistant waits for the add-on to stop is raised to 120 seconds (`timeout`), so large worlds have time to save.
+
+## 1.8.0
+
+- New: "Server starten" button in the web UI. If the Minecraft server is stopped (by the console command `stop`, by the new "Stoppen" button or after a crash), the add-on now stays running and the web UI shows its state ("Gestoppt") and a start button. New "Stoppen" and "Neu starten" buttons for a running server (they need RCON).
+- If the server ends with an error code, it is shown in the overview. The reason is in the add-on log in Home Assistant.
+- Stopping the add-on in Home Assistant works as before and shuts the server down cleanly.
+
+## 1.7.0
+
+- New: "Mods" tab (called "Plugins" or "Mods & Plugins" depending on the server type). Lists everything in `mods`/`plugins` with name and version read from the jar, switch mods on/off (renames to `.jar.disabled`), delete, upload jars, search and install from Modrinth including required dependencies, and check for / apply updates. Works for Fabric, Quilt, Forge, NeoForge and Paper/Spigot/Bukkit; Vanilla shows a hint instead.
+- Only the official Modrinth API and CDN are used. All downloads are verified by checksum. Client-only mods are marked and cannot be installed from the search.
+
+## 1.6.1
+
+- After uploading a `.mrpack` file the install dialog opens automatically.
+
+## 1.6.0
+
+- New: Modrinth modpacks (`.mrpack`). Upload the file (or load it from a URL) in the Files tab and click "Modpack installieren". The add-on downloads all server mods, checks their checksums, applies the pack's config files and can set `TYPE` and `VERSION` for you. Client-only mods are skipped. Downloads are only allowed from the hosts the .mrpack specification permits (Modrinth CDN, GitHub, GitLab).
+- Added `NEOFORGE` to the selectable server types.
+
 ## 1.5.1
 
 - Fix: RCON connections were closed by the server at random ("RCON nicht erreichbar: EOF"), so TPS/MSPT, console input and whitelist changes did not work. The RCON client now sends its packets one at a time, as the Minecraft server expects. TPS detection is also retried sooner after a connection error.

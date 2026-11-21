@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Runs the Minecraft server (the command given as arguments) and keeps the container
+# alive while the server is stopped, so the web UI can start it again.
+# Control files live in $HAMC_CTL_DIR (default /run/hamc):
+#   state  "running" or "stopped <exit code>"   (written here, read by the web UI)
+#   start  created by the web UI to (re)start the server
+
+CTL="${HAMC_CTL_DIR:-/run/hamc}"
+mkdir -p "$CTL"
+
+quit=0
+child=0
+on_term() {
+    quit=1
+    if [ "$child" -gt 0 ]; then kill -TERM "$child" 2>/dev/null; fi
+}
+trap on_term TERM INT
+
+set_state() {
+    printf '%s\n' "$1" > "$CTL/state.tmp" && mv -f "$CTL/state.tmp" "$CTL/state"
+}
+
+rm -f "$CTL/start"
+code=0
+while [ "$quit" -eq 0 ]; do
+    set_state "running"
+    "$@" &
+    child=$!
+    wait "$child"
+    code=$?
+    # wait is interrupted by a trapped signal while the server is still shutting down
+    while kill -0 "$child" 2>/dev/null; do
+        wait "$child"
+        code=$?
+    done
+    child=0
+    [ "$quit" -eq 1 ] && break
+    set_state "stopped $code"
+    echo "[hamc] Server stopped with exit code $code. Waiting for a start request from the web UI."
+    while [ "$quit" -eq 0 ] && [ ! -f "$CTL/start" ]; do
+        sleep 1 &
+        wait $!
+    done
+    rm -f "$CTL/start"
+done
+exit 0

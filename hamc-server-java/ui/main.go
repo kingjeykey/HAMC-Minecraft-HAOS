@@ -26,6 +26,7 @@ type Config struct {
 	RconAddr      string
 	OptionsPaths  []string
 	RconPassFile  string
+	CtlDir        string
 	SupervisorURL string
 	AllowAll      bool
 	UID, GID      int
@@ -65,6 +66,7 @@ func loadConfig() Config {
 		RconAddr:      envOr("HAMC_RCON_ADDR", "127.0.0.1:25575"),
 		OptionsPaths:  strings.Split(envOr("HAMC_OPTIONS", "/hassio_data/options.json,/data/options.json"), ","),
 		RconPassFile:  envOr("HAMC_RCON_PASS_FILE", "/hassio_data/rcon_password"),
+		CtlDir:        envOr("HAMC_CTL_DIR", "/run/hamc"),
 		SupervisorURL: envOr("HAMC_SUPERVISOR_URL", "http://supervisor"),
 		AllowAll:      os.Getenv("HAMC_ALLOW_ALL") == "1",
 		UID:           envInt("UID", 1000),
@@ -85,6 +87,9 @@ func readOptions(paths []string) map[string]any {
 }
 
 func newApp(cfg Config) *App {
+	if v := os.Getenv("HAMC_MODRINTH_API"); v != "" {
+		modrinthAPI = strings.TrimRight(v, "/")
+	}
 	a := &App{cfg: cfg, jobs: &Jobs{}}
 	a.opts = readOptions(cfg.OptionsPaths)
 	if r, err := filepath.EvalSymlinks(cfg.DataDir); err == nil {
@@ -128,10 +133,6 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
-}
-
-func (a *App) apiStats(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, a.col.Snapshot())
 }
 
 func (a *App) apiHistory(w http.ResponseWriter, r *http.Request) {
@@ -189,6 +190,9 @@ func (a *App) handler() http.Handler {
 	}
 	get, post := http.MethodGet, http.MethodPost
 	route(get, "/api/stats", a.apiStats)
+	route(post, "/api/server/start", a.serverStart)
+	route(post, "/api/server/stop", a.serverStop)
+	route(post, "/api/server/restart", a.serverRestart)
 	route(get, "/api/history", a.apiHistory)
 	route(get, "/api/diag", a.apiDiag)
 	route(get, "/api/jobs", a.apiJobs)
@@ -208,6 +212,16 @@ func (a *App) handler() http.Handler {
 	route(post, "/api/files/delete", a.filesDelete)
 	route(post, "/api/files/write", a.filesWrite)
 	route(post, "/api/files/unzip", a.filesUnzip)
+	route(get, "/api/mods/info", a.modInfoH)
+	route(get, "/api/mods/list", a.modList)
+	route(get, "/api/mods/search", a.modSearch)
+	route(post, "/api/mods/toggle", a.modToggle)
+	route(post, "/api/mods/delete", a.modDelete)
+	route(post, "/api/mods/install", a.modInstall)
+	route(post, "/api/mods/updates", a.modUpdates)
+	route(post, "/api/mods/update", a.modUpdate)
+	route(post, "/api/mrpack/inspect", a.mrInspect)
+	route(post, "/api/mrpack/install", a.mrInstall)
 	route(post, "/api/files/fetch", a.filesFetch)
 	return a.guard(mux)
 }

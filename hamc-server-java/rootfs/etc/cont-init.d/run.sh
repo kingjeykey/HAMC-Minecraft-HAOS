@@ -26,4 +26,8 @@ if bashio::config.true 'PLAYIT_ENABLED'; then
     fi
 fi
 
-/start
+# Run the server under the supervisor (keeps the container alive when the server is stopped, so the
+# web UI can start it again). It runs in the BACKGROUND on purpose: the entrypoint only handles the
+# stop signal from Home Assistant once this script has returned. Then it forwards the signal, the
+# server saves the world and shuts down cleanly (the add-on option "timeout" is the time allowed).
+/usr/local/bin/hamc-supervise /start &
