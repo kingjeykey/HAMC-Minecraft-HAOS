@@ -4,8 +4,12 @@
 # Control files live in $HAMC_CTL_DIR (default /run/hamc):
 #   state  "running" or "stopped <exit code>"   (written here, read by the web UI)
 #   start  created by the web UI to (re)start the server
+# Restart trigger in the server folder, reachable from outside (e.g. the Samba share of addon_configs):
+#   $HAMC_RESTART_FILE (default /data/hamc-restart)  create it, then stop the server (RCON "stop"):
+#   the server starts again right away and the add-on keeps running
 
 CTL="${HAMC_CTL_DIR:-/run/hamc}"
+RESTART="${HAMC_RESTART_FILE:-/data/hamc-restart}"
 mkdir -p "$CTL"
 
 quit=0
@@ -20,7 +24,7 @@ set_state() {
     printf '%s\n' "$1" > "$CTL/state.tmp" && mv -f "$CTL/state.tmp" "$CTL/state"
 }
 
-rm -f "$CTL/start"
+rm -f "$CTL/start" "$RESTART"
 code=0
 while [ "$quit" -eq 0 ]; do
     set_state "running"
@@ -35,12 +39,17 @@ while [ "$quit" -eq 0 ]; do
     done
     child=0
     [ "$quit" -eq 1 ] && break
+    if [ -f "$RESTART" ]; then
+        rm -f "$RESTART"
+        echo "[hamc] Restart requested ($RESTART) - starting the server again."
+        continue
+    fi
     set_state "stopped $code"
     echo "[hamc] Server stopped with exit code $code. Waiting for a start request from the web UI."
-    while [ "$quit" -eq 0 ] && [ ! -f "$CTL/start" ]; do
+    while [ "$quit" -eq 0 ] && [ ! -f "$CTL/start" ] && [ ! -f "$RESTART" ]; do
         sleep 1 &
         wait $!
     done
-    rm -f "$CTL/start"
+    rm -f "$CTL/start" "$RESTART"
 done
 exit 0

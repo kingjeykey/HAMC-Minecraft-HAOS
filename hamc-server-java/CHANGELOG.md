@@ -1,5 +1,9 @@
 ## next
 
+## 1.8.2
+
+- New: restart only the Minecraft server from outside the web UI. Create the file `hamc-restart` in the server folder (`/data`, on the Samba share `addon_configs/<slug>/hamc-restart`) and stop the server (e.g. RCON `stop`): it starts again right away and the add-on keeps running. Lets scripts deploy a new mod version and restart only the server.
+
 ## 1.8.1
 
 - Fix: stopping or restarting the add-on in Home Assistant now shuts the Minecraft server down cleanly (world is saved). Before, the stop signal never reached the server and Home Assistant killed it after the grace period. The server is now started in the background so the entrypoint can forward the signal.
