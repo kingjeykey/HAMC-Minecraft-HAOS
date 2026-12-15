@@ -1,12 +1,14 @@
 package main
 
 import (
+	"errors"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // Steuerung des Serverprozesses. Der Wrapper hamc-supervise schreibt den Zustand nach
@@ -56,6 +58,17 @@ func (a *App) apiStats(w http.ResponseWriter, r *http.Request) {
 func (a *App) serverStart(w http.ResponseWriter, r *http.Request) {
 	switch st, _ := a.processState(); st {
 	case "stopped":
+		if a.busy.Load() {
+			httpErr(w, 409, "Es werden noch Dateien kopiert, starte den Server danach")
+			return
+		}
+		if r.URL.Query().Get("force") != "1" {
+			if msg := a.memoryProblem(); msg != "" {
+				writeJSON(w, 409, map[string]any{"error": msg, "low_memory": true})
+				return
+			}
+		}
+		a.col.reset()
 		if err := os.WriteFile(filepath.Join(a.cfg.CtlDir, "start"), []byte("start\n"), 0o644); err != nil {
 			httpErr(w, 500, err.Error())
 			return
@@ -74,9 +87,14 @@ func (a *App) sendStop() error {
 		return errNotRunning
 	}
 	if !a.col.Snapshot().RconOK {
+		if a.id != "" {
+			return a.terminate()
+		}
 		return errNoRcon
 	}
-	if _, err := a.rcon.Exec("stop"); err != nil {
+	if _, err := a.rcon.Exec("stop"); errors.Is(err, syscall.ECONNREFUSED) {
+		return errNoRcon // Befehl kam nie an, der Server startet gerade oder beendet sich
+	} else if err != nil {
 		log.Printf("Server stoppen: %v (wird bei getrennter Verbindung ignoriert)", err)
 	}
 	return nil
@@ -88,7 +106,7 @@ func (e ctlError) Error() string { return string(e) }
 
 const (
 	errNotRunning ctlError = "Der Server läuft nicht"
-	errNoRcon     ctlError = "RCON ist nicht erreichbar. Stoppe das Add-on über Home Assistant."
+	errNoRcon     ctlError = "Der Server nimmt gerade keine Befehle an, zum Beispiel weil er noch startet. Versuche es gleich noch einmal."
 )
 
 func (a *App) serverStop(w http.ResponseWriter, r *http.Request) {

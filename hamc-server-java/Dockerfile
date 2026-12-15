@@ -58,7 +58,7 @@ RUN chmod 755 /usr/local/bin/playit
 
 # Web UI (ingress panel) and the server supervisor (lets the UI start the server again)
 COPY --from=ui-build /hamc-ui /usr/local/bin/hamc-ui
-RUN chmod 755 /usr/local/bin/hamc-supervise
+RUN chmod 755 /usr/local/bin/hamc-supervise /usr/local/bin/hamc-servers /usr/local/bin/hamc-wait
 
 ################
 # 4 Entrypoint #
@@ -71,6 +71,11 @@ ADD "https://raw.githubusercontent.com/alexbelgium/hassio-addons/master/.templat
 # Entrypoint modifications
 ADD "https://raw.githubusercontent.com/alexbelgium/hassio-addons/master/.templates/ha_entrypoint_modif.sh" "/ha_entrypoint_modif.sh"
 RUN chmod 777 /ha_entrypoint.sh /ha_entrypoint_modif.sh && /ha_entrypoint_modif.sh && rm /ha_entrypoint_modif.sh
+
+# Let the stop handler wait until Minecraft has saved. The build fails on purpose if the downloaded
+# entrypoint no longer has the expected line, because stopping the add-on would then lose progress.
+RUN sed -i 's#^  wait || true$#  /usr/local/bin/hamc-wait || true#' /ha_entrypoint.sh && \
+    [ "$(grep -c '^  /usr/local/bin/hamc-wait || true$' /ha_entrypoint.sh)" = 1 ] && bash -n /ha_entrypoint.sh
 
 ENTRYPOINT [ "/usr/bin/env" ]
 CMD [ "/ha_entrypoint.sh" ]

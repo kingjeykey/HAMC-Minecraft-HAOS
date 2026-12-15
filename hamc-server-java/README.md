@@ -45,6 +45,23 @@ Notes:
 - Changes to `server.properties` are overwritten by the add-on options on every start. Use the options for settings that exist there.
 - Port 25575 (RCON) is only needed for external tools. The web UI does not need it, so you can disable it under *Network* in the add-on.
 
+## Additional servers
+
+The add-on can host up to five more servers next to the main server, for example to try out mods. Click **Neuer Server** at the top of the web UI, choose type, version and memory, then start the server there.
+
+| | Main server | Additional servers |
+| --- | --- | --- |
+| Settings | Add-on configuration | *Einstellungen* in the web UI |
+| Folder | server folder | `hamc-servers/<id>` in the server folder |
+| Port | 25565 | 25566 to 25570, shown in the web UI |
+| Start | with the add-on | by hand, or with the add-on if enabled |
+
+- If you have changed the ports of the add-on under *Network* before, enter the new ports there once.
+- All servers share the memory of your computer. The web UI warns if there is not enough left for a start. If memory runs out anyway, the system ends additional servers before the main server.
+- The output of an additional server, including its installation, is in the *Konsole* tab and in `hamc-start.log` in its folder.
+- The MQTT entities and the playit.gg instructions below are for the main server.
+- Additional servers are part of the add-on backup in Home Assistant and make it larger.
+
 ## Home Assistant entities (MQTT)
 
 With the Mosquitto broker add-on and the MQTT integration, the device **HAMC Minecraft Server** is created automatically with these entities: online, players online/max, latency, TPS, MSPT (average and 95th percentile), add-on CPU, RAM, free disk space, whitelist (active, entries), version and MOTD. Without Mosquitto, enter your broker in `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER` and `MQTT_PASSWORD`. Set `MQTT_ENABLED` to `false` to switch it off.

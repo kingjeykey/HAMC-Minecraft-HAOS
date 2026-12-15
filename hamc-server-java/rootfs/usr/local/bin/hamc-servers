@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Runs one hamc-supervise per additional server (settings in $HAMC_SERVERS_DIR/<id>.json).
+# New servers are picked up while running, removed ones end through their "quit" file.
+# A server starts together with the add-on only if AUTOSTART is true, otherwise from the web UI.
+
+DIR="${HAMC_SERVERS_DIR:-/hassio_data/servers}"
+CTL="${HAMC_CTL_DIR:-/run/hamc}"
+DATA="${HAMC_DATA_DIR:-/data}"
+
+declare -A pids
+quit=0
+trap 'quit=1' TERM INT
+
+first=1
+while [ "$quit" -eq 0 ]; do
+    for f in "$DIR"/*.json; do
+        [ "$quit" -eq 1 ] && break
+        [ -f "$f" ] || continue
+        id="$(basename "$f" .json)"
+        [[ "$id" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || continue
+        if [ -n "${pids[$id]:-}" ] && kill -0 "${pids[$id]}" 2>/dev/null; then continue; fi
+        auto=0
+        if [ "$first" -eq 1 ] && [ "$(jq -r '.AUTOSTART // false' "$f" 2>/dev/null)" = "true" ]; then auto=1; fi
+        HAMC_CTL_DIR="$CTL/servers/$id" HAMC_RESTART_FILE="$DATA/hamc-servers/$id/hamc-restart" \
+            HAMC_MANAGED=1 HAMC_AUTOSTART="$auto" HAMC_LABEL=" $id:" HAMC_MAIN_CTL="$CTL" \
+            hamc-supervise hamc-ui run-server "$id" &
+        pids[$id]=$!
+    done
+    first=0
+    sleep 1 &
+    wait $!
+done
+
+# Stop signal from Home Assistant: let every server save its world, then end
+for id in "${!pids[@]}"; do kill -TERM "${pids[$id]}" 2>/dev/null; done
+for id in "${!pids[@]}"; do
+    while kill -0 "${pids[$id]}" 2>/dev/null; do wait "${pids[$id]}" 2>/dev/null; done
+done
+exit 0

@@ -8,13 +8,16 @@
 </head>
 <body>
 <header class="top">
+  <nav id="srvBar" class="srvbar" aria-label="Server"></nav>
   <div class="title">
-    <h1>Minecraft-Server</h1>
+    <h1 id="pageTitle">Minecraft-Server</h1>
     <span id="state" class="state" data-s="wait">Verbinde</span>
     <span class="ctl">
       <button class="btn primary" id="ctlStart" type="button" hidden>Server starten</button>
       <button class="btn small" id="ctlRestart" type="button" hidden>Neu starten</button>
       <button class="btn small" id="ctlStop" type="button" hidden>Stoppen</button>
+      <button class="btn small" id="srvEdit" type="button" hidden>Einstellungen</button>
+      <button class="btn small" id="srvDel" type="button" hidden>Server entfernen</button>
     </span>
   </div>
   <nav class="tabs" role="tablist" aria-label="Bereiche">
@@ -37,7 +40,7 @@
     <dl id="facts" class="facts"></dl>
     <h2>Verlauf der letzten Stunde</h2>
     <div id="sparks" class="sparks"></div>
-    <h2>Home Assistant</h2>
+    <h2 id="haTitle">Home Assistant</h2>
     <p id="haInfo" class="muted"></p>
     <details class="tech"><summary>Technische Details</summary><pre id="diag"></pre></details>
   </section>
@@ -59,7 +62,7 @@
       <button class="chip" type="button" data-cmd="save-all">Welt speichern</button>
       <button class="chip" type="button" data-cmd="whitelist list">Whitelist anzeigen</button>
     </div>
-    <p class="muted small-note">Mit <code>stop</code> wird der Server beendet und damit auch das Add-on.</p>
+    <p class="muted small-note">Mit <code>stop</code> wird der Server beendet. Danach startest du ihn oben wieder.</p>
   </section>
 
   <section id="tab-whitelist" class="tab" role="tabpanel" hidden>
@@ -68,7 +71,7 @@
       <label class="check"><input type="checkbox" id="wlEnabled"> Whitelist ist aktiv</label>
       <button class="btn small" id="wlReload" type="button">Datei neu einlesen</button>
     </div>
-    <p class="muted small-note">Ist in der Konfiguration eine WHITELIST eingetragen, schaltet das Add-on die Whitelist beim Start wieder ein.</p>
+    <p class="muted small-note">Sind in der Konfiguration Spieler für die Whitelist eingetragen, schaltet das Add-on die Whitelist beim Start wieder ein.</p>
     <form id="wlForm" class="wl-form" autocomplete="off">
       <input id="wlName" type="text" placeholder="Spielername" aria-label="Spielername" maxlength="32" spellcheck="false">
       <button class="btn primary" type="submit">Hinzufügen</button>

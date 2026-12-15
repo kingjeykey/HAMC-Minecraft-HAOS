@@ -30,4 +30,11 @@ fi
 # web UI can start it again). It runs in the BACKGROUND on purpose: the entrypoint only handles the
 # stop signal from Home Assistant once this script has returned. Then it forwards the signal, the
 # server saves the world and shuts down cleanly (the add-on option "timeout" is the time allowed).
+# The stop handler waits (hamc-wait) until the processes in the pid files have ended.
+mkdir -p /run/hamc
 /usr/local/bin/hamc-supervise /start &
+echo "$!" > /run/hamc/main.pid
+
+# Additional servers created in the web UI. They are independent of the main server above.
+/usr/local/bin/hamc-servers &
+echo "$!" > /run/hamc/servers.pid

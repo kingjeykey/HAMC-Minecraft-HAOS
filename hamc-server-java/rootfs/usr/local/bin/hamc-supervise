@@ -7,9 +7,15 @@
 # Restart trigger in the server folder, reachable from outside (e.g. the Samba share of addon_configs):
 #   $HAMC_RESTART_FILE (default /data/hamc-restart)  create it, then stop the server (RCON "stop"):
 #   the server starts again right away and the add-on keeps running
+# Only for additional servers (HAMC_MANAGED=1, started by hamc-servers):
+#   pid    process id of the running server
+#   quit   ends this supervisor while the server is stopped (server removed in the web UI)
+#   HAMC_AUTOSTART=0  wait for a start request first
 
 CTL="${HAMC_CTL_DIR:-/run/hamc}"
 RESTART="${HAMC_RESTART_FILE:-/data/hamc-restart}"
+MANAGED="${HAMC_MANAGED:-0}"
+LABEL="${HAMC_LABEL:-}"
 mkdir -p "$CTL"
 
 quit=0
@@ -24,12 +30,32 @@ set_state() {
     printf '%s\n' "$1" > "$CTL/state.tmp" && mv -f "$CTL/state.tmp" "$CTL/state"
 }
 
+wait_for_start() {
+    while [ "$quit" -eq 0 ] && [ ! -f "$CTL/start" ] && [ ! -f "$RESTART" ]; do
+        if [ "$MANAGED" = 1 ] && [ -f "$CTL/quit" ]; then quit=1; break; fi
+        sleep 1 &
+        wait $!
+    done
+    rm -f "$CTL/start" "$RESTART"
+}
+
 rm -f "$CTL/start" "$RESTART"
 code=0
+if [ "${HAMC_AUTOSTART:-1}" = 0 ]; then
+    set_state "stopped 0"
+    wait_for_start
+fi
 while [ "$quit" -eq 0 ]; do
     set_state "running"
-    "$@" &
-    child=$!
+    if [ "$MANAGED" = 1 ]; then
+        # run-server needs the settings of the add-on, not those of this supervisor
+        HAMC_CTL_DIR="${HAMC_MAIN_CTL:-/run/hamc}" "$@" &
+        child=$!
+        printf '%s\n' "$child" > "$CTL/pid"
+    else
+        "$@" &
+        child=$!
+    fi
     wait "$child"
     code=$?
     # wait is interrupted by a trapped signal while the server is still shutting down
@@ -38,18 +64,16 @@ while [ "$quit" -eq 0 ]; do
         code=$?
     done
     child=0
+    if [ "$MANAGED" = 1 ]; then rm -f "$CTL/pid"; fi
     [ "$quit" -eq 1 ] && break
     if [ -f "$RESTART" ]; then
         rm -f "$RESTART"
-        echo "[hamc] Restart requested ($RESTART) - starting the server again."
+        echo "[hamc]$LABEL Restart requested ($RESTART) - starting the server again."
         continue
     fi
     set_state "stopped $code"
-    echo "[hamc] Server stopped with exit code $code. Waiting for a start request from the web UI."
-    while [ "$quit" -eq 0 ] && [ ! -f "$CTL/start" ] && [ ! -f "$RESTART" ]; do
-        sleep 1 &
-        wait $!
-    done
-    rm -f "$CTL/start" "$RESTART"
+    echo "[hamc]$LABEL Server stopped with exit code $code. Waiting for a start request from the web UI."
+    wait_for_start
 done
+if [ "$MANAGED" = 1 ]; then rm -rf "$CTL"; fi
 exit 0

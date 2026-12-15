@@ -87,6 +87,14 @@ func (c *Collector) Snapshot() Snapshot {
 	return c.snap
 }
 
+// reset verwirft den letzten Messwert, sonst gilt ein gerade gestarteter Server noch als online.
+func (c *Collector) reset() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.wasOnline, c.rconOK = false, false
+	c.snap.Online, c.snap.RconOK, c.snap.PlayersOnline, c.snap.Players = false, false, 0, nil
+}
+
 func (c *Collector) History() []Point {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -122,9 +130,14 @@ func (c *Collector) run() {
 	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
 	n := 0
-	for range t.C {
-		n++
-		c.collect(n%3 == 0)
+	for {
+		select {
+		case <-c.app.stop:
+			return
+		case <-t.C:
+			n++
+			c.collect(n%3 == 0)
+		}
 	}
 }
 
@@ -189,7 +202,9 @@ func (c *Collector) collect(forceRcon bool) {
 	s.RconOK, s.RconError = c.rconOK, c.rconErr
 	c.mu.Unlock()
 
-	if a.sup.Available() {
+	if a.parent != nil {
+		s.Addon = a.parent.col.Snapshot().Addon // gilt für das ganze Add-on
+	} else if a.sup.Available() {
 		st, err := a.sup.Stats()
 		c.mu.Lock()
 		if err == nil {

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -28,11 +29,21 @@ type Config struct {
 	RconPassFile  string
 	CtlDir        string
 	SupervisorURL string
+	ServersDir    string        // Einstellungen der zusätzlichen Server, leer = nur Hauptserver
+	ScriptsDir    string        // Startskripte des Basis-Images
+	QuitWait      time.Duration // Wartezeit auf das Ende des Wächters beim Entfernen
 	AllowAll      bool
 	UID, GID      int
 }
 
 type App struct {
+	id     string // leer = Hauptserver
+	parent *App   // Hauptserver, nur bei zusätzlichen Servern
+	fleet  *Fleet // nur beim Hauptserver
+	store  optStore
+	stop   chan struct{} // nil = läuft bis zum Ende des Add-ons
+	busy   atomic.Bool   // Dateien werden gerade kopiert
+
 	cfg  Config
 	opts map[string]any
 	root string
@@ -68,6 +79,9 @@ func loadConfig() Config {
 		RconPassFile:  envOr("HAMC_RCON_PASS_FILE", "/hassio_data/rcon_password"),
 		CtlDir:        envOr("HAMC_CTL_DIR", "/run/hamc"),
 		SupervisorURL: envOr("HAMC_SUPERVISOR_URL", "http://supervisor"),
+		ServersDir:    envOr("HAMC_SERVERS_DIR", "/hassio_data/servers"),
+		ScriptsDir:    envOr("HAMC_SCRIPTS_DIR", "/image/scripts"),
+		QuitWait:      10 * time.Second,
 		AllowAll:      os.Getenv("HAMC_ALLOW_ALL") == "1",
 		UID:           envInt("UID", 1000),
 		GID:           envInt("GID", 1000),
@@ -98,10 +112,12 @@ func newApp(cfg Config) *App {
 		a.root = filepath.Clean(cfg.DataDir)
 	}
 	a.sup = newSupervisor(cfg.SupervisorURL)
+	a.store = supStore{a.sup}
 	a.rcon = newRCON(cfg.RconAddr, a.rconPassword)
 	a.col = newCollector(a)
 	a.wl = newWhitelistSync(a)
 	a.mq = newMQTT(a)
+	a.fleet = newFleet(a)
 	return a
 }
 
@@ -146,7 +162,9 @@ func (a *App) apiJobs(w http.ResponseWriter, r *http.Request) {
 func (a *App) apiDiag(w http.ResponseWriter, r *http.Request) {
 	d := a.col.Diag()
 	d["supervisor_token"] = a.sup.Available()
-	d["mqtt"] = a.mq.Status()
+	if a.mq != nil {
+		d["mqtt"] = a.mq.Status()
+	}
 	d["whitelist_sync"] = a.wl.Status()
 	d["rcon_password_set"] = a.rconPassword() != ""
 	d["data_dir"] = a.root
@@ -179,7 +197,18 @@ func (a *App) handler() http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		static.ServeHTTP(w, r)
 	})
-	route := func(method, pattern string, h http.HandlerFunc) {
+	mux.Handle("/api/", a.apiMux())
+	mux.HandleFunc("/api/s/", a.fleet.dispatch)
+	route := router(mux)
+	route(http.MethodGet, "/api/servers", a.fleet.list)
+	route(http.MethodPost, "/api/servers/create", a.fleet.create)
+	route(http.MethodPost, "/api/servers/update", a.fleet.update)
+	route(http.MethodPost, "/api/servers/remove", a.fleet.remove)
+	return a.guard(mux)
+}
+
+func router(mux *http.ServeMux) func(method, pattern string, h http.HandlerFunc) {
+	return func(method, pattern string, h http.HandlerFunc) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != method {
 				httpErr(w, 405, "Methode nicht erlaubt")
@@ -188,6 +217,12 @@ func (a *App) handler() http.Handler {
 			h(w, r)
 		})
 	}
+}
+
+// apiMux enthält die Schnittstelle eines einzelnen Servers (Haupt- oder zusätzlicher Server).
+func (a *App) apiMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	route := router(mux)
 	get, post := http.MethodGet, http.MethodPost
 	route(get, "/api/stats", a.apiStats)
 	route(post, "/api/server/start", a.serverStart)
@@ -223,16 +258,19 @@ func (a *App) handler() http.Handler {
 	route(post, "/api/mrpack/inspect", a.mrInspect)
 	route(post, "/api/mrpack/install", a.mrInstall)
 	route(post, "/api/files/fetch", a.filesFetch)
-	return a.guard(mux)
+	return mux
 }
 
 func main() {
 	log.SetFlags(log.LstdFlags)
 	cfg := loadConfig()
+	if len(os.Args) == 3 && os.Args[1] == "run-server" {
+		log.Fatalf("Server %s: %v", os.Args[2], runServer(cfg, os.Args[2])) // kehrt nur bei Fehlern zurück
+	}
 	app := newApp(cfg)
 	log.Printf("hamc-ui startet auf %s (Datenordner %s, Supervisor-Token: %v)", cfg.Listen, app.root, app.sup.Available())
-	go app.col.run()
-	go app.wl.loop()
+	app.background()
+	app.fleet.start()
 	go app.mq.run()
 	srv := &http.Server{Addr: cfg.Listen, Handler: app.handler(), ReadHeaderTimeout: 10 * time.Second}
 	log.Fatal(srv.ListenAndServe())

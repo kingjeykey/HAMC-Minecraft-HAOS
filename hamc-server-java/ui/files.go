@@ -412,6 +412,10 @@ func (a *App) filesRename(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 400, "Der Hauptordner kann nicht umbenannt werden")
 		return
 	}
+	if a.protectedPath(src) {
+		httpErr(w, 400, "Hier liegt ein weiterer Server. Umbenennen ist nicht möglich")
+		return
+	}
 	dst, err := a.resolve(path.Join(path.Dir(a.rel(src)), in.Name))
 	if err != nil {
 		httpErr(w, 400, err.Error())
@@ -439,6 +443,10 @@ func (a *App) filesDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if abs == a.root {
 		httpErr(w, 400, "Der Hauptordner kann nicht gelöscht werden")
+		return
+	}
+	if a.protectedPath(abs) {
+		httpErr(w, 400, "Hier liegt ein weiterer Server. Entferne ihn oben über „Server entfernen“")
 		return
 	}
 	if err := os.RemoveAll(abs); err != nil {

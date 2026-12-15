@@ -177,3 +177,22 @@ dialog .err { color: var(--bad); margin: 8px 0 0; }
 /* Server-Steuerung */
 .ctl { display: inline-flex; gap: 8px; margin-left: auto; }
 .state[data-s="wait"]::before { background: var(--warn); }
+
+/* Mehrere Server */
+.srvbar { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 14px; padding-bottom: 2px; }
+.srv { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; flex: none; padding: 7px 14px 7px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); text-decoration: none; cursor: pointer; }
+.srv:hover { border-color: var(--muted); }
+.srv[aria-current] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.srv .nm { font-weight: 600; white-space: nowrap; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
+.srv .sub { grid-column: 2; font-size: 0.8rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.srv .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.srv .dot[data-s="ok"] { background: var(--ok); } .srv .dot[data-s="wait"] { background: var(--warn); }
+.srv.add { display: flex; border-style: dashed; color: var(--accent); background: none; padding: 7px 14px; }
+.ctl { flex-wrap: wrap; }
+input[type="number"], select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; color: inherit; font: inherit; }
+dialog label select { margin-top: 6px; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 18px; }
+.form-checks { display: grid; gap: 8px; }
+dialog label.check { display: flex; margin-bottom: 0; }
+dialog label.check input { margin-top: 0; flex: none; }
+dialog label.check + label { margin-top: 14px; }

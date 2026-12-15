@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -206,9 +205,6 @@ func (w *WhitelistSync) fail(err error) error {
 
 func (w *WhitelistSync) syncLocked() error {
 	a := w.app
-	if !a.sup.Available() {
-		return w.fail(errors.New("kein Supervisor-Zugriff (hassio_api)"))
-	}
 	list, err := a.readWhitelistFile()
 	if err != nil {
 		return w.fail(err)
@@ -217,23 +213,14 @@ func (w *WhitelistSync) syncLocked() error {
 	for _, e := range list {
 		names = append(names, e.Name)
 	}
-	info, err := a.sup.Info()
+	opts, err := a.store.Options()
 	if err != nil {
 		return w.fail(err)
 	}
-	if info.Options == nil {
-		return w.fail(errors.New("Supervisor lieferte keine Optionen"))
-	}
-	// Schutz: Würden Passwörter maskiert geliefert, dürfen wir sie nicht zurückschreiben.
-	for k, v := range info.Options {
-		if s, ok := v.(string); ok && s != "" && strings.Trim(s, "*") == "" {
-			return w.fail(fmt.Errorf("Option %s wird maskiert geliefert, Abgleich abgebrochen", k))
-		}
-	}
-	cur, _ := info.Options["WHITELIST"].(string)
+	cur, _ := opts["WHITELIST"].(string)
 	if !sameSet(parseNames(cur), names) {
-		info.Options["WHITELIST"] = strings.Join(names, ",")
-		if err := a.sup.SetOptions(info.Options); err != nil {
+		opts["WHITELIST"] = strings.Join(names, ",")
+		if err := a.store.Save(opts, "WHITELIST"); err != nil {
 			return w.fail(err)
 		}
 		log.Printf("Whitelist in die Konfiguration übernommen (%d Einträge)", len(names))
@@ -247,7 +234,12 @@ func (w *WhitelistSync) syncLocked() error {
 func (w *WhitelistSync) loop() {
 	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
-	for range t.C {
+	for {
+		select {
+		case <-w.app.stop:
+			return
+		case <-t.C:
+		}
 		list, err := w.app.readWhitelistFile()
 		if err != nil {
 			continue

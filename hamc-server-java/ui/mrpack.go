@@ -165,37 +165,27 @@ func (a *App) mrInspect(w http.ResponseWriter, r *http.Request) {
 		"minecraft": idx.Dependencies["minecraft"], "type": typ, "loader": lname, "loader_version": lver,
 		"files": len(idx.Files) - skipped, "skipped_client": skipped, "size": size, "disk_free": a.diskFree(),
 	}
-	if a.sup.Available() {
-		if info, err := a.sup.Info(); err == nil && info.Options != nil {
-			res["current_type"], _ = info.Options["TYPE"].(string)
-			res["current_version"], _ = info.Options["VERSION"].(string)
-			res["can_apply"] = typ != ""
-		}
+	if opts, err := a.store.Options(); err == nil {
+		res["current_type"], _ = opts["TYPE"].(string)
+		res["current_version"], _ = opts["VERSION"].(string)
+		res["can_apply"] = typ != ""
 	}
 	writeJSON(w, 200, res)
 }
 
 // applyServerOptions setzt TYPE und VERSION in der Add-on-Konfiguration (wirkt nach Neustart).
 func (a *App) applyServerOptions(typ, mc string) error {
-	info, err := a.sup.Info()
+	opts, err := a.store.Options()
 	if err != nil {
 		return err
 	}
-	if info.Options == nil {
-		return errors.New("Supervisor lieferte keine Optionen")
-	}
-	for k, v := range info.Options {
-		if s, ok := v.(string); ok && s != "" && strings.Trim(s, "*") == "" {
-			return fmt.Errorf("Option %s wird maskiert geliefert, Änderung abgebrochen", k)
-		}
-	}
 	if typ != "" {
-		info.Options["TYPE"] = typ
+		opts["TYPE"] = typ
 	}
 	if mc != "" {
-		info.Options["VERSION"] = mc
+		opts["VERSION"] = mc
 	}
-	return a.sup.SetOptions(info.Options)
+	return a.store.Save(opts, "TYPE", "VERSION")
 }
 
 func (a *App) mrInstall(w http.ResponseWriter, r *http.Request) {

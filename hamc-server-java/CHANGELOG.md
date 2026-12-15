@@ -1,5 +1,14 @@
 ## next
 
+## 1.9.0
+
+- Fixed: when Home Assistant stopped, restarted or updated the add-on, the container could end before Minecraft had saved the world, so progress since the last auto-save was lost. The add-on now waits until every server has saved (up to 120 seconds).
+- Fixed: right after a start, the web UI could still show the old online state and accept a restart that had no effect.
+- New: host up to five additional Minecraft servers next to the main server. Create them in the web UI with "Neuer Server": each one has its own folder (`hamc-servers/<id>` in the server folder), world, server type, version, memory, settings, mods, whitelist and port (25566 to 25570). Switch between the servers at the top of the web UI.
+- Mods, plugins and configuration of the main server can be copied when a server is created (never the world).
+- Additional servers only run when you start them, or with the add-on if you enable that. The web UI warns before a start if there is not enough free memory. The main server has priority: additional servers get less CPU time, and if memory runs out, the system ends them first.
+- Removing an additional server keeps its files unless you explicitly delete them too. The main server cannot be removed, and its settings, folder, port and start are unchanged.
+
 ## 1.8.2
 
 - New: restart only the Minecraft server from outside the web UI. Create the file `hamc-restart` in the server folder (`/data`, on the Samba share `addon_configs/<slug>/hamc-restart`) and stop the server (e.g. RCON `stop`): it starts again right away and the add-on keeps running. Lets scripts deploy a new mod version and restart only the server.

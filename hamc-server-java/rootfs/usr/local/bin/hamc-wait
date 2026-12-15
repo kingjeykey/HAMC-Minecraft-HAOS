@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Called by the stop handler of the entrypoint (see Dockerfile) after it has signalled all processes.
+# Returns once every Minecraft server has saved its world and ended. Without this the container ends
+# right away and kills the servers: they are started by cont-init.d/run.sh, so "wait" does not cover them.
+
+CTL="${HAMC_CTL_DIR:-/run/hamc}"
+
+alive() {
+    kill -0 "$1" 2>/dev/null || return 1
+    # a finished process that has not been collected yet counts as ended
+    case "$(sed 's/.*) //' "/proc/$1/stat" 2>/dev/null)" in Z* | X* | "") return 1 ;; esac
+    return 0
+}
+
+echo "[hamc] Waiting until all servers have saved their worlds..."
+for f in "$CTL/main.pid" "$CTL/servers.pid"; do
+    [ -s "$f" ] || continue
+    pid="$(cat "$f")"
+    while alive "$pid"; do sleep 0.3; done
+done
+echo "[hamc] All servers have stopped."
+exit 0

@@ -1,6 +1,6 @@
 name: HAMC Server Java
 description: Host a Java Minecraft server on Home Assistant
-version: 1.8.2
+version: 1.9.0
 slug: hamc-java
 init: false
 timeout: 120
@@ -19,9 +19,19 @@ arch:
 ports:
   25565/tcp: "25565"
   25575/tcp: "25575"
+  25566/tcp: "25566"
+  25567/tcp: "25567"
+  25568/tcp: "25568"
+  25569/tcp: "25569"
+  25570/tcp: "25570"
 ports_description:
   25565/tcp: Minecraft Server Port
   25575/tcp: RCON Port
+  25566/tcp: Additional server 1
+  25567/tcp: Additional server 2
+  25568/tcp: Additional server 3
+  25569/tcp: Additional server 4
+  25570/tcp: Additional server 5
 options:
   VERSION: LATEST
   SERVER_NAME: "HAMC Java Server"

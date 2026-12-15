@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -60,11 +59,11 @@ func (a *App) consoleStream(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-cache")
 	h.Set("X-Accel-Buffering", "no")
-	logPath := filepath.Join(a.root, "logs", "latest.log")
+	logPath := a.consoleLog()
 
 	lines, off := tailLines(logPath, consoleBacklog)
 	if _, err := os.Stat(logPath); err != nil {
-		fmt.Fprint(w, "event: info\ndata: Noch keine Log-Datei vorhanden (logs/latest.log). Sie erscheint, sobald der Server startet.\n\n")
+		fmt.Fprint(w, "event: info\ndata: Noch keine Log-Datei vorhanden. Sie erscheint, sobald der Server startet.\n\n")
 	}
 	for _, l := range lines {
 		sseLine(w, l)
@@ -83,6 +82,8 @@ func (a *App) consoleStream(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-a.stop:
 			return
 		case <-beat.C:
 			fmt.Fprint(w, ": ping\n\n")
