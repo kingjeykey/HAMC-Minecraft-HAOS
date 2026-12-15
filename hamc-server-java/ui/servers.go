@@ -269,7 +269,19 @@ type serverForm struct {
 	PVP          bool   `json:"pvp"`
 	CommandBlock bool   `json:"command_block"`
 	Autostart    bool   `json:"autostart"`
+	LevelType    string `json:"level_type"`
+	FlatPreset   string `json:"flat_preset"`
+	Structures   bool   `json:"structures"`
+	Hardcore     bool   `json:"hardcore"`
 	CopyMods     bool   `json:"copy_mods,omitempty"`
+	NewWorld     bool   `json:"new_world,omitempty"`
+}
+
+// flatPresets sind die Schichten für den Welttyp „flat“ (von unten nach oben).
+var flatPresets = map[string]string{
+	"classic": `{"biome":"minecraft:plains","layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}]}`,
+	"deep":    `{"biome":"minecraft:plains","layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:stone","height":59},{"block":"minecraft:dirt","height":3},{"block":"minecraft:grass_block","height":1}]}`,
+	"void":    `{"biome":"minecraft:the_void","features":true,"layers":[{"block":"minecraft:air","height":1}]}`,
 }
 
 func oneOf(v string, list ...string) bool {
@@ -352,7 +364,26 @@ func (in serverForm) options() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Ältere Aufrufe ohne Weltoptionen bekommen eine normale Welt.
+	if in.LevelType == "" {
+		in.LevelType = "normal"
+	}
+	if in.FlatPreset == "" {
+		in.FlatPreset = "classic"
+	}
+	if !oneOf(in.LevelType, "normal", "flat", "large_biomes", "amplified") {
+		return nil, errors.New("Unbekannter Welttyp")
+	}
+	gen := "{}"
+	if flatPresets[in.FlatPreset] == "" {
+		return nil, errors.New("Unbekannte Flachwelt-Vorlage")
+	}
+	if in.LevelType == "flat" {
+		gen = flatPresets[in.FlatPreset]
+	}
 	return map[string]any{
+		"LEVEL_TYPE": in.LevelType, "FLAT_PRESET": in.FlatPreset, "GENERATOR_SETTINGS": gen,
+		"GENERATE_STRUCTURES": in.Structures, "HARDCORE": in.Hardcore,
 		"SERVER_NAME": name, "TYPE": in.Type, "VERSION": version, "MEMORY": memory,
 		"MODE": in.Mode, "DIFFICULTY": in.Difficulty, "MOTD": motd, "SEED": seed, "OPS": ops, "WHITELIST": wl,
 		"MAX_PLAYERS": in.MaxPlayers, "VIEW_DISTANCE": in.ViewDistance, "ONLINE_MODE": in.OnlineMode, "PVP": in.PVP,
@@ -360,8 +391,42 @@ func (in serverForm) options() (map[string]any, error) {
 	}, nil
 }
 
+// levelName ist der Ordner der aktuellen Welt.
+func levelName(o map[string]any) string {
+	if s := optStr(o, "LEVEL"); s != "" {
+		return s
+	}
+	return "world"
+}
+
+func worldExists(dir, level string) bool {
+	_, err := os.Lstat(filepath.Join(dir, level))
+	return err == nil
+}
+
+// nextLevel liefert einen freien Ordnernamen, damit die bisherige Welt erhalten bleibt.
+func nextLevel(dir, current string) string {
+	for i := 2; ; i++ {
+		if l := fmt.Sprintf("world-%d", i); l != current && !worldExists(dir, l) {
+			return l
+		}
+	}
+}
+
+func optOr(o map[string]any, k, def string) string {
+	if s := optStr(o, k); s != "" {
+		return s
+	}
+	return def
+}
+
 func formFrom(id string, o map[string]any) serverForm {
-	return serverForm{ID: id, Name: optStr(o, "SERVER_NAME"), Type: optStr(o, "TYPE"), Version: optStr(o, "VERSION"), Memory: optStr(o, "MEMORY"),
+	structures := true
+	if b, ok := o["GENERATE_STRUCTURES"].(bool); ok {
+		structures = b
+	}
+	return serverForm{LevelType: optOr(o, "LEVEL_TYPE", "normal"), FlatPreset: optOr(o, "FLAT_PRESET", "classic"), Structures: structures, Hardcore: optBool(o, "HARDCORE"),
+		ID: id, Name: optStr(o, "SERVER_NAME"), Type: optStr(o, "TYPE"), Version: optStr(o, "VERSION"), Memory: optStr(o, "MEMORY"),
 		Mode: optStr(o, "MODE"), Difficulty: optStr(o, "DIFFICULTY"), Motd: optStr(o, "MOTD"), Seed: optStr(o, "SEED"),
 		Ops: optStr(o, "OPS"), Whitelist: optStr(o, "WHITELIST"), MaxPlayers: optInt(o, "MAX_PLAYERS"), ViewDistance: optInt(o, "VIEW_DISTANCE"),
 		OnlineMode: optBool(o, "ONLINE_MODE"), PVP: optBool(o, "PVP"), CommandBlock: optBool(o, "ENABLE_COMMAND_BLOCK"), Autostart: optBool(o, "AUTOSTART")}
@@ -377,6 +442,7 @@ type serverOut struct {
 	Online   bool        `json:"online"`
 	Players  int         `json:"players"`
 	Busy     bool        `json:"busy"`
+	HasWorld bool        `json:"has_world,omitempty"`
 	Settings *serverForm `json:"settings,omitempty"`
 }
 
@@ -401,11 +467,12 @@ func (f *Fleet) list(w http.ResponseWriter, r *http.Request) {
 		}
 		s, set := a.summary(), formFrom(a.id, o)
 		s.Name, s.Port, s.Settings = set.Name, optInt(o, "SERVER_PORT"), &set
+		s.HasWorld = worldExists(a.root, levelName(o))
 		out = append(out, s)
 	}
 	// Vorgaben für einen neuen Server: wie der Hauptserver, aber sparsam.
 	def := formFrom("", readOptions(f.main.cfg.OptionsPaths))
-	def.Name, def.Memory, def.Motd, def.Seed, def.Autostart = "", "2G", "", "", false
+	def.Name, def.Memory, def.Motd, def.Seed, def.Autostart, def.Hardcore = "", "2G", "", "", false, false
 	if def.ViewDistance < 2 || def.ViewDistance > 10 {
 		def.ViewDistance = 10
 	}
@@ -519,6 +586,15 @@ func (f *Fleet) update(w http.ResponseWriter, r *http.Request) {
 	if a == nil {
 		httpErr(w, 404, "Server nicht gefunden")
 		return
+	}
+	old, err := a.store.Options()
+	if err != nil {
+		httpErr(w, 500, err.Error())
+		return
+	}
+	// Neue Welt: nur der Ordnername wechselt, die bisherige Welt bleibt liegen.
+	if level := levelName(old); in.NewWorld && worldExists(a.root, level) {
+		opts["LEVEL"] = nextLevel(a.root, level)
 	}
 	keys := make([]string, 0, len(opts))
 	for k := range opts {

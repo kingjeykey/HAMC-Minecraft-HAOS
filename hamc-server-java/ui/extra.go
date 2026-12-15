@@ -26,8 +26,9 @@ import (
 var envKeep = []string{"PATH", "JAVA_HOME", "JAVA_VERSION", "LANG", "LANGUAGE", "LC_ALL", "TZ", "TERM"}
 
 // envOptions sind die Einstellungen, die das Basis-Image als Umgebungsvariablen kennt.
-var envOptions = []string{"SERVER_NAME", "TYPE", "VERSION", "MEMORY", "MODE", "DIFFICULTY", "MOTD", "SEED", "OPS", "WHITELIST",
-	"MAX_PLAYERS", "VIEW_DISTANCE", "ONLINE_MODE", "PVP", "ENABLE_COMMAND_BLOCK", "SERVER_PORT", "RCON_PASSWORD"}
+var envOptions = []string{"SERVER_NAME", "TYPE", "VERSION", "MEMORY", "MODE", "DIFFICULTY", "MOTD", "OPS", "WHITELIST",
+	"MAX_PLAYERS", "VIEW_DISTANCE", "ONLINE_MODE", "PVP", "ENABLE_COMMAND_BLOCK", "SERVER_PORT", "RCON_PASSWORD",
+	"LEVEL_TYPE", "GENERATOR_SETTINGS", "GENERATE_STRUCTURES", "HARDCORE"}
 
 func randomPassword() (string, error) {
 	b := make([]byte, 16)
@@ -63,7 +64,7 @@ func extraEnv(opts map[string]any, dir string, uid, gid int) []string {
 			env = append(env, k+"="+v)
 		}
 	}
-	return append(env, "EULA=TRUE", "LEVEL=world", "ENABLE_RCON=true", "HOME="+dir,
+	return append(env, "EULA=TRUE", "LEVEL="+levelName(opts), "SEED="+envValue(opts["SEED"]), "ENABLE_RCON=true", "HOME="+dir,
 		"RCON_PORT="+strconv.Itoa(optInt(opts, "SERVER_PORT")+rconPortShift),
 		"UID="+strconv.Itoa(uid), "GID="+strconv.Itoa(gid))
 }

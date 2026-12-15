@@ -1,5 +1,10 @@
 ## next
 
+## 1.10.0
+
+- New: world options for additional servers: world type (default, superflat, large biomes, amplified), superflat presets (classic, with underground, void), structures on/off and hardcore.
+- New: an additional server can get a new world with the current options. The old world stays in its folder.
+
 ## 1.9.0
 
 - Fixed: when Home Assistant stopped, restarted or updated the add-on, the container could end before Minecraft had saved the world, so progress since the last auto-save was lost. The add-on now waits until every server has saved (up to 120 seconds).

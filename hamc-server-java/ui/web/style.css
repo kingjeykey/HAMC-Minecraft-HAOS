@@ -196,3 +196,5 @@ dialog label select { margin-top: 6px; }
 dialog label.check { display: flex; margin-bottom: 0; }
 dialog label.check input { margin-top: 0; flex: none; }
 dialog label.check + label { margin-top: 14px; }
+dialog h4 { margin: 18px 0 4px; font-size: 0.95rem; }
+dialog label[hidden] { display: none; }

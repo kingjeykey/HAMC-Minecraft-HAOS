@@ -737,7 +737,7 @@
   function num(n, v, min, max) { return '<input type="number" name="' + n + '" value="' + esc(v) + '" min="' + min + '" max="' + max + '" required>'; }
   function chk(n, on, label) { return '<label class="check"><input type="checkbox" name="' + n + '"' + (on ? ' checked' : '') + '> ' + esc(label) + '</label>'; }
   function srvForm(set) {
-    var isNew = !set, v = set || fleet.defaults;
+    var isNew = !set, v = set || fleet.defaults, me = srvSelf(), hasWorld = !isNew && me && me.has_world;
     var modes = [['survival', 'Überleben'], ['creative', 'Kreativ'], ['adventure', 'Abenteuer'], ['spectator', 'Zuschauer']];
     var diffs = [['peaceful', 'Friedlich'], ['easy', 'Einfach'], ['normal', 'Normal'], ['hard', 'Schwer']];
     var list = function (l, sel) { return l.map(function (x) { return opt(x[0], x[1], sel); }).join(''); };
@@ -753,7 +753,13 @@
       field('Maximale Spieler', num('max_players', v.max_players, 1, 1000)) +
       field('Sichtweite (Chunks)', num('view_distance', v.view_distance, 2, 32)) +
       field('Beschreibung (MOTD)', txt('motd', v.motd, 'maxlength="120" placeholder="Leer: Name des Servers"')) +
+      '</div><h4>Welt</h4><p class="hint">Diese Angaben gelten beim Erzeugen einer Welt. Eine vorhandene Welt ändert sich dadurch nicht.</p><div class="form-grid">' +
+      field('Welttyp', '<select name="level_type">' + list([['normal', 'Standard'], ['flat', 'Superflach'], ['large_biomes', 'Große Biome'], ['amplified', 'Zerklüftet (braucht viel Leistung)']], v.level_type) + '</select>') +
+      field('Superflach-Vorlage', '<select name="flat_preset">' + list([['classic', 'Klassisch (4 Blöcke tief)'], ['deep', 'Mit Untergrund (64 Blöcke tief)'], ['void', 'Leere Welt (nur Startplattform)']], v.flat_preset) + '</select>') +
       field('Seed', txt('seed', v.seed, 'maxlength="64" placeholder="Leer: zufällig"')) +
+      '</div><div class="form-checks">' + chk('structures', v.structures, 'Strukturen erzeugen, zum Beispiel Dörfer') + chk('hardcore', v.hardcore, 'Hardcore (nach dem Tod nur noch Zuschauer)') +
+      (hasWorld ? chk('new_world', false, 'Beim nächsten Start eine neue Welt erzeugen (die bisherige bleibt als Ordner erhalten)') : '') +
+      '</div><h4>Spieler und Start</h4><div class="form-grid">' +
       field('Operatoren', txt('ops', v.ops, 'placeholder="Namen mit Komma"')) +
       field('Whitelist', txt('whitelist', v.whitelist, 'placeholder="Namen mit Komma"')) +
       '</div><div class="form-checks">' +
@@ -767,9 +773,12 @@
       var t = function (n) { return f.elements[n].value.trim(); }, c = function (n) { return !!(f.elements[n] && f.elements[n].checked); };
       return { id: SID, name: t('name'), type: t('type'), version: t('version'), memory: t('memory').toUpperCase(), mode: t('mode'), difficulty: t('difficulty'),
         max_players: +t('max_players'), view_distance: +t('view_distance'), motd: t('motd'), seed: t('seed'), ops: t('ops'), whitelist: t('whitelist'),
-        online_mode: c('online_mode'), pvp: c('pvp'), command_block: c('command_block'), autostart: c('autostart'), copy_mods: c('copy_mods') };
+        online_mode: c('online_mode'), pvp: c('pvp'), command_block: c('command_block'), autostart: c('autostart'), copy_mods: c('copy_mods'),
+        level_type: t('level_type'), flat_preset: t('flat_preset'), structures: c('structures'), hardcore: c('hardcore'), new_world: c('new_world') };
     };
     var p = dialog(h, { wide: true }), f = $('dlg').querySelector('form');
+    var flat = function () { f.elements.flat_preset.closest('label').hidden = f.elements.level_type.value !== 'flat'; };
+    f.elements.level_type.addEventListener('change', flat); flat();
     // Der Dialog bleibt bei Fehlern offen, damit keine Eingabe verloren geht.
     f.addEventListener('submit', function (e) {
       if ($('dlg').returnValue !== 'ok' || (e.submitter && e.submitter.value === 'cancel')) return;

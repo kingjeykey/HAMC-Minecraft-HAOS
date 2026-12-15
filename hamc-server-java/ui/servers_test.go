@@ -327,3 +327,47 @@ func envDump(v any) string {
 	}
 	return ""
 }
+
+func TestWorldOptions(t *testing.T) {
+	e := newFleetEnv(t)
+	in := form("Flach")
+	in["level_type"], in["structures"] = "flat", false
+	if code, m := e.req("POST", "/api/servers/create", in); code != 200 {
+		t.Fatalf("Anlegen: %d %v", code, m)
+	}
+	a := e.app.fleet.get("flach")
+	envOf := func() string {
+		o, _ := a.store.Options()
+		return "\n" + strings.Join(extraEnv(o, "/d", 1, 1), "\n") + "\n"
+	}
+	for _, s := range []string{"\nLEVEL_TYPE=flat\n", "\nLEVEL=world\n", "\nGENERATE_STRUCTURES=false\n", "\nSEED=\n", "minecraft:grass_block"} {
+		if !strings.Contains(envOf(), s) {
+			t.Errorf("%q fehlt in %s", s, envOf())
+		}
+	}
+	// ohne vorhandene Welt bleibt der Ordner, danach wechselt er und die alte Welt bleibt liegen
+	in["id"], in["new_world"], in["level_type"] = "flach", true, "normal"
+	e.req("POST", "/api/servers/update", in)
+	if !strings.Contains(envOf(), "\nLEVEL=world\n") || !strings.Contains(envOf(), "\nGENERATOR_SETTINGS={}\n") {
+		t.Fatal(envOf())
+	}
+	mustWrite(t, filepath.Join(a.root, "world", "level.dat"), "alt")
+	mustWrite(t, filepath.Join(a.root, "world-2", "level.dat"), "alt")
+	e.req("POST", "/api/servers/update", in)
+	if !strings.Contains(envOf(), "\nLEVEL=world-3\n") || !exists(filepath.Join(a.root, "world", "level.dat")) {
+		t.Fatal(envOf())
+	}
+	in["new_world"] = false
+	e.req("POST", "/api/servers/update", in)
+	if !strings.Contains(envOf(), "\nLEVEL=world-3\n") {
+		t.Fatal("Weltordner ging beim Speichern verloren")
+	}
+	in["level_type"] = "boese"
+	if code, _ := e.req("POST", "/api/servers/update", in); code != 400 {
+		t.Fatal("ungültiger Welttyp")
+	}
+	// Server aus 1.9.0 ohne Weltoptionen
+	if f := formFrom("x", map[string]any{}); f.LevelType != "normal" || !f.Structures {
+		t.Fatalf("Vorgaben: %+v", f)
+	}
+}
